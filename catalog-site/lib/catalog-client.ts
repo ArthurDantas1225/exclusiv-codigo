@@ -1,3 +1,5 @@
+import { imagesAvailableInStock } from "../../supabase/functions/_shared/catalog-availability.ts";
+
 export type CatalogImage = { id: string; url: string; color: string; view: string; is_primary: boolean };
 export type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 export type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
@@ -18,7 +20,7 @@ export function buildCatalogData(rows: Rows): CatalogData {
       const variants = rows.variants.filter((variant) => variant.product_id === product.source_id && variant.stock > 0)
         .map((variant) => ({ id: variant.source_id, product_id: variant.product_id, size: variant.size, color: variant.color, model: variant.model, stock: variant.stock }));
       if (!variants.length) return [];
-      const images = rows.images.filter((image) => image.product_id === product.source_id)
+      const images = imagesAvailableInStock(rows.images.filter((image) => image.product_id === product.source_id), variants)
         .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.position - b.position)
         .map((image) => ({ id: image.source_id, url: image.url, color: image.color, view: image.view, is_primary: image.is_primary }));
       return {
@@ -62,7 +64,12 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
     const fallback = await response.json() as CatalogData & { version?: number; campaigns?: import("./promotions").Campaign[] };
     return Array.isArray(fallback.products) ? {
       ...fallback,
-      products: fallback.products.filter((product) => product.variants?.some((variant) => variant.stock > 0)),
+      products: fallback.products.flatMap((product) => {
+        const variants = product.variants.filter((variant) => variant.stock > 0);
+        if (!variants.length) return [];
+        const images = imagesAvailableInStock(product.images ?? [], variants, product.id);
+        return [{ ...product, variants, images, image: images[0]?.url ?? null }];
+      }),
       settings: catalog.settings ?? fallback.settings,
       promotionVersion: fallback.promotionVersion ?? fallback.version ?? catalog.promotionVersion,
       promotions: fallback.promotions ?? fallback.campaigns ?? catalog.promotions,

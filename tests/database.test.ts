@@ -33,6 +33,10 @@ before(async () => {
   await db.exec(readFileSync("supabase/migrations/20260919193842_product_subcategory.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20260922120000_purchase_supplies_notes.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261029150000_salary_metrics.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261105120000_promotions.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261109231118_promotions_mixed_requirements.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261110095015_add_product_style.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261112121654_fix_sale_request_id_ambiguity.sql", "utf8"));
   await db.query("insert into auth.users values ($1),($2),($3)", [user, salaryUser, otherUser]);
   await db.query(
     "insert into public.organizations(id,name) values($1,'EXCLUSIV'),($2,'Other')",
@@ -638,4 +642,47 @@ test("deactivated users cannot call business functions", async () => {
     /Acesso/,
   );
   assert.equal((await db.query("select * from products")).rows.length, 0);
+});
+test("sale with promotions accepts a valid request id and records the sale", async () => {
+  await db.exec("reset role");
+  await db.query("update profiles set active=true where id=$1", [user]);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+  await db.exec("set role authenticated");
+  const cash = await db.query<{ open: boolean }>("select exists(select 1 from cash_sessions where status='open') open");
+  if (!cash.rows[0].open) await command("open_cash", { amount: 10000 });
+  const productId = await command("product", { name: "Venda promocional", category: "Camisa", price: 5000 });
+  const variantId = await command("variant", {
+    product_id: productId,
+    sku: `PROMO-${randomUUID()}`,
+    color: "Preto",
+    size: "M",
+    stock: 2,
+    minimum: 0,
+    cost: 2000,
+  });
+  const requestId = randomUUID();
+  const payload = {
+    request_id: requestId,
+    discount: 0,
+    manual_discount: 0,
+    promotion_discount: 0,
+    promotion_version: 0,
+    promotion_campaign_ids: [],
+    promotion_source: "app",
+    items: [{ variant_id: variantId, quantity: 1, unit_price: 5000 }],
+    payments: [{ method: "Pix", amount: 5000 }],
+  };
+  const result = await db.query<{ result: { id: string } }>(
+    "select public.sale_with_promotions($1::jsonb) result",
+    [JSON.stringify(payload)],
+  );
+  assert.ok(result.rows[0].result.id);
+  assert.equal((await db.query<{ stock: number }>("select stock from product_variants where id=$1", [variantId])).rows[0].stock, 1);
+  const repeated = await db.query<{ result: { id: string } }>(
+    "select public.sale_with_promotions($1::jsonb) result",
+    [JSON.stringify(payload)],
+  );
+  assert.equal(repeated.rows[0].result.id, result.rows[0].result.id);
+  assert.equal((await db.query<{ count: number }>("select count(*)::int count from sales where request_id=$1", [requestId])).rows[0].count, 1);
+  assert.equal((await db.query<{ stock: number }>("select stock from product_variants where id=$1", [variantId])).rows[0].stock, 1);
 });

@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { imagesAvailableInStock } from "../_shared/catalog-availability.ts";
 
 const site = "https://exclusiv-codigo.vercel.app";
 const origins = new Set([site, "https://exclusiv-catalogo.vercel.app", "http://localhost:3000"]);
@@ -69,9 +70,11 @@ Deno.serve(async (request: Request) => {
       .order("is_primary", { ascending: false }).order("created_at", { ascending: true }).limit(500),
   ]);
   if (variantError || imageError) return reply(503, { error: "Catálogo indisponível." });
+  const availableVariants = variants ?? [];
+  const availableProductIds = new Set(availableVariants.map((variant) => variant.product_id));
   const selectedImages: NonNullable<typeof images> = [];
   const photoCounts = new Map<string, number>();
-  for (const image of images ?? []) {
+  for (const image of imagesAvailableInStock(images ?? [], availableVariants)) {
     if (!image.path.startsWith(`${shop.id}/${image.product_id}/`) ||
       (photoCounts.get(image.product_id) ?? 0) >= 30) continue;
     selectedImages.push(image);
@@ -90,7 +93,7 @@ Deno.serve(async (request: Request) => {
   return reply(200, {
     shop: shop.name,
     ...promotionData,
-    products: products.map((p) => ({
+    products: products.filter((product) => availableProductIds.has(product.id)).map((p) => ({
       id: p.id,
       name: p.name,
       category: p.category,
@@ -100,7 +103,7 @@ Deno.serve(async (request: Request) => {
       price: p.price,
       image: media.get(p.id)?.[0]?.url ?? null,
       images: media.get(p.id) ?? [],
-      variants: (variants ?? []).filter((v) => v.product_id === p.id),
+      variants: availableVariants.filter((v) => v.product_id === p.id),
     })),
   });
 });

@@ -13,10 +13,14 @@ test("catalog data contains only published products and available variants", () 
     variants: [
       { source_id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 2 },
       { source_id: "v2", product_id: "p1", size: "G", color: "Preta", model: "Padrão", stock: 0 },
+      { source_id: "v5", product_id: "p1", size: "M", color: "Off White", model: "Padrão", stock: 0 },
       { source_id: "v3", product_id: "p2", size: "M", color: "Azul", model: "Padrão", stock: 3 },
       { source_id: "v4", product_id: "p3", size: "M", color: "Azul", model: "Padrão", stock: 0 },
     ],
-    images: [{ source_id: "i1", product_id: "p1", url: "https://img.test/camisa.webp", color: "Preta", view: "front", is_primary: true, position: 0 }],
+    images: [
+      { source_id: "i1", product_id: "p1", url: "https://img.test/camisa.webp", color: "Preta", view: "front", is_primary: true, position: 0 },
+      { source_id: "i2", product_id: "p1", url: "https://img.test/off-white.webp", color: "Off White", view: "front", is_primary: false, position: 1 },
+    ],
   });
 
   assert.equal(catalog.shop, "EXCLUSIV");
@@ -24,6 +28,21 @@ test("catalog data contains only published products and available variants", () 
   assert.equal(catalog.products[0].variants.length, 1);
   assert.equal(catalog.products[0].variants[0].id, "v1");
   assert.equal(catalog.products[0].image, "https://img.test/camisa.webp");
+  assert.deepEqual(catalog.products[0].images.map((image) => image.color), ["Preta"]);
+});
+
+test("a color photo returns to the catalog after its stock is replenished", () => {
+  const rows = {
+    settings: null,
+    products: [{ source_id: "p1", name: "Short Linho", category: "Short", subcategory: "Linho", collection: "", price: 4000, published: true }],
+    variants: [{ source_id: "v1", product_id: "p1", size: "M", color: "Off White", model: "Padrão", stock: 0 }],
+    images: [{ source_id: "i1", product_id: "p1", url: "https://img.test/short.webp", color: "OFF WHITE", view: "front", is_primary: true, position: 0 }],
+  };
+
+  assert.equal(buildCatalogData(rows).products.length, 0);
+  rows.variants[0].stock = 1;
+  const catalog = buildCatalogData(rows);
+  assert.equal(catalog.products[0].images[0].id, "i1");
 });
 
 test("catalog keeps a published in-stock product without a photo", () => {
@@ -45,7 +64,7 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
   process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = "public-key";
   const fallback: CatalogData = {
     shop: "EXCLUSIV",
-    products: [{ id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, image: "https://erp.test/photo.webp", images: [{ id: "i1", url: "https://erp.test/photo.webp", color: "Preta", view: "front", is_primary: true }], variants: [{ id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }] }],
+    products: [{ id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, image: "https://erp.test/photo.webp", images: [{ id: "i1", url: "https://erp.test/photo.webp", color: "Preta", view: "front", is_primary: true }, { id: "i2", url: "https://erp.test/off-white.webp", color: "Off White", view: "front", is_primary: false }], variants: [{ id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }, { id: "v2", product_id: "p1", size: "M", color: "Off White", model: "Padrão", stock: 0 }] }],
   };
   const campaigns = [{ id:"campaign-current", name:"Promoção real", active:true, channels:["catalog"], productIds:[], categories:[], priority:0, type:"fixed", minQuantity:2, discountCents:100 }];
   const fetcher = async (input: string | URL | Request) => {
@@ -60,6 +79,8 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
   try {
     const catalog = await loadCatalog(fetcher as typeof fetch);
     assert.equal(catalog.products[0].image, "https://erp.test/photo.webp");
+    assert.deepEqual(catalog.products[0].images.map((image) => image.color), ["Preta"]);
+    assert.deepEqual(catalog.products[0].variants.map((variant) => variant.color), ["Preta"]);
     assert.equal(catalog.promotionVersion, 2);
     assert.deepEqual(catalog.promotions, campaigns);
     // Older ERP snapshots may omit promotion fields entirely.
