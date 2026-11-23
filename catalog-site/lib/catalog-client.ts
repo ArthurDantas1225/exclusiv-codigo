@@ -1,5 +1,3 @@
-import { imagesAvailableInStock } from "../../supabase/functions/_shared/catalog-availability.ts";
-
 export type CatalogImage = { id: string; url: string; color: string; view: string; is_primary: boolean };
 export type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 export type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
@@ -12,6 +10,11 @@ type Rows = {
   images: { source_id: string; product_id: string; url: string; color: string; view: string; is_primary: boolean; position: number }[];
 };
 
+function availableColorImages<T extends { color: string }>(images: T[], variants: { color: string }[]) {
+  const colors = new Set(variants.map((variant) => variant.color.trim().toLocaleLowerCase("pt-BR")));
+  return images.filter((image) => !image.color.trim() || colors.has(image.color.trim().toLocaleLowerCase("pt-BR")));
+}
+
 export function buildCatalogData(rows: Rows): CatalogData {
   return {
     shop: rows.settings?.shop_name ?? "EXCLUSIV",
@@ -20,7 +23,7 @@ export function buildCatalogData(rows: Rows): CatalogData {
       const variants = rows.variants.filter((variant) => variant.product_id === product.source_id && variant.stock > 0)
         .map((variant) => ({ id: variant.source_id, product_id: variant.product_id, size: variant.size, color: variant.color, model: variant.model, stock: variant.stock }));
       if (!variants.length) return [];
-      const images = imagesAvailableInStock(rows.images.filter((image) => image.product_id === product.source_id), variants)
+      const images = availableColorImages(rows.images.filter((image) => image.product_id === product.source_id), variants)
         .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.position - b.position)
         .map((image) => ({ id: image.source_id, url: image.url, color: image.color, view: image.view, is_primary: image.is_primary }));
       return {
@@ -67,7 +70,7 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
       products: fallback.products.flatMap((product) => {
         const variants = product.variants.filter((variant) => variant.stock > 0);
         if (!variants.length) return [];
-        const images = imagesAvailableInStock(product.images ?? [], variants, product.id);
+        const images = availableColorImages(product.images ?? [], variants);
         return [{ ...product, variants, images, image: images[0]?.url ?? null }];
       }),
       settings: catalog.settings ?? fallback.settings,
