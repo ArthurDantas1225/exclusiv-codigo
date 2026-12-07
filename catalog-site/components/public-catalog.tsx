@@ -1,24 +1,28 @@
 "use client";
 import Image from "./catalog-image";
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ImageOff, Instagram, Maximize2, MessageCircle, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Tag, Trash2, X } from "lucide-react";
 import { money } from "@/lib/format";
-import { galleryForColor, sortedColors, type CatalogImage } from "@/lib/catalog-selection";
+import { galleryForColor, sizesForSelection, sortedColors } from "@/lib/catalog-selection";
 import { catalogCategories, categoryForProduct, categoryNames, searchable, type CatalogCategory } from "@/lib/catalog-taxonomy";
 import { CatalogOrderError, hasPixPayment, submitCatalogOrder, type CatalogOrderReceipt } from "@/lib/order-client";
 import { calculate, promotionProductIds } from "@/lib/promotions";
 import { matchesAvailableOptions } from "@/lib/catalog-filter";
-import { PixPayment } from "./pix-payment";
+import { CatalogProductCard } from "./catalog-product-card";
 import { useCatalogDialog } from "./use-catalog-dialog";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
-type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
+type CatalogProduct = import("@/lib/catalog-client").CatalogProduct;
 export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: import("@/lib/promotions").Campaign[] };
 type CartLine = { variant: CatalogVariant; product: CatalogProduct; quantity: number };
 type Selection = { productId: string; model: string; color: string; size: string; quantity: number; imageIndex: number };
 const viewLabels: Record<string,string> = { front:"Frente", back:"Costas", detail:"Detalhe", other:"Foto" };
 const instagram = "https://www.instagram.com/exclusiv_streetwear/";
 const directWhatsApp = "https://wa.me/5584996008220?text=" + encodeURIComponent("Olá, EXCLUSIV! Gostaria de falar com a loja.");
+const PixPayment = dynamic(() => import("./pix-payment").then((module) => module.PixPayment), {
+  loading: () => <p className="fine" role="status">Carregando pagamento Pix…</p>,
+});
 
 export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -48,12 +52,13 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const total = subtotal - promotion.discount;
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
   const selectedProduct = catalog.products.find((product) => product.id === selection?.productId);
-  const productVariants = selectedProduct?.variants.filter((variant) => variant.stock > 0) ?? [];
-  const models = [...new Set(productVariants.map((variant) => variant.model))];
+  const productVariants = selectedProduct?.variants ?? [];
+  const availableVariants = productVariants.filter((variant) => variant.stock > 0);
+  const models = [...new Set(availableVariants.map((variant) => variant.model))];
   const modelVariants = productVariants.filter((variant) => variant.model === selection?.model);
   const colors = sortedColors(modelVariants);
-  const sizes = [...new Set(modelVariants.filter((variant) => variant.color === selection?.color).map((variant) => variant.size))];
-  const selectedVariant = productVariants.find((variant) => variant.model === selection?.model && variant.color === selection?.color && variant.size === selection?.size);
+  const sizes = sizesForSelection(modelVariants, selection?.model ?? "", selection?.color ?? "");
+  const selectedVariant = modelVariants.find((variant) => variant.color === selection?.color && variant.size === selection?.size);
   const photos = selectedProduct && selection ? galleryForColor(selectedProduct.images ?? [],selection.color) : [];
   const image = photos[selection?.imageIndex ?? 0];
   const genericPhoto = !!image && !image.color.trim();
@@ -110,6 +115,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   function add() {
     if (!selection || !selectedProduct || !selectedVariant) return;
     const existing = cart.find((item) => item.variant.id === selectedVariant.id);
+    if (selectedVariant.stock <= 0) { setNotice("Este tamanho está esgotado."); return; }
     const available = selectedVariant.stock - (existing?.quantity ?? 0);
     if (available < selection.quantity) { setNotice(`Restam ${available} unidade${available === 1 ? "" : "s"} desta opção.`); return; }
     setCart(existing
@@ -208,13 +214,8 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
       <section className="catalog-grid" aria-label="Produtos disponíveis">
         {!catalog.products.length && <div className="catalog-empty"><ShoppingBag size={28} /><h2>Sem peças disponíveis</h2><p>As peças voltarão ao catálogo quando houver estoque.</p></div>}
         {!!catalog.products.length && !visibleProducts.length && <div className="catalog-empty">{category === "Promoções" ? <Tag size={28} /> : <Search size={28} />}<h2>{category === "Promoções" ? "Nenhuma peça em promoção" : "Nenhuma peça encontrada"}</h2><p>{category === "Promoções" ? "As peças participantes das promoções ativas aparecerão aqui." : "Experimente outro termo ou limpe os filtros."}</p><button className="ghost" onClick={() => { setQuery(""); setCategory("Todos"); setSubcategory(""); setSizeFilter(""); setColorFilter(""); }}>Ver todo o catálogo</button></div>}
-        {visibleProducts.map((product) => (
-          <article className="catalog-card" key={product.id}>
-          <button className="catalog-open" onClick={() => open(product)} disabled={draftLocked || !product.variants.some((variant) => variant.stock > 0)} aria-label={`Ver detalhes de ${product.name}`}>
-            <div className="catalog-photo">{product.image ? <Image src={product.image} alt={product.name} width={800} height={800} sizes="(max-width: 600px) 46vw, (max-width: 850px) 46vw, 30vw" /> : <ImageOff size={40} />}{promotedIds.has(product.id) && <span className="catalog-promo-badge"><Tag size={13} /> Em promoção</span>}</div>
-            <div className="catalog-card-body"><small>{categoryForProduct(product.category,product.name)}{product.subcategory ? ` · ${product.subcategory}` : ""}</small><h2>{product.name}</h2><strong>{money(product.price)}</strong><span>{product.variants.some((variant) => variant.stock > 0) ? `${new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.color)).size} cores · ${new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)).size} tamanhos` : "Sem estoque"} <ArrowRight size={16} /></span></div>
-          </button>
-        </article>
+        {visibleProducts.map((product, index) => (
+          <CatalogProductCard key={product.id} product={product} promoted={promotedIds.has(product.id)} priority={index < 2} disabled={draftLocked} onOpen={() => open(product)} />
         ))}
       </section>
       <aside className="catalog-cart" id="pedido">
@@ -253,9 +254,9 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
           <small>{selectedProduct.collection || selectedProduct.category || "EXCLUSIV"}</small><h2>{selectedProduct.name}</h2><strong className="catalog-detail-price">{money(selectedProduct.price)}</strong>
           {models.length > 1 && <div className="catalog-option"><h3>Modelo</h3><div className="catalog-option-chips">{models.map((model) => <button key={model} className={model === selection.model ? "selected" : ""} onClick={() => { const first = productVariants.find((variant) => variant.model === model)!; setSelection({ ...selection,model,color:first.color,size:first.size,quantity:1,imageIndex:0 }); }}>{model || "Padrão"}</button>)}</div></div>}
           <div className="catalog-option"><h3>Cor <span>{selection.color}</span></h3><div className="catalog-option-chips">{colors.map((color) => <button key={color} className={color === selection.color ? "selected" : ""} onClick={() => { const first = modelVariants.find((variant) => variant.color === color)!; setSelection({ ...selection,color,size:first.size,quantity:1,imageIndex:0 }); }}>{color}</button>)}</div></div>
-          <div className="catalog-option"><h3>Tamanho <span>{selection.size}</span></h3><div className="catalog-option-chips">{sizes.map((size) => <button key={size} className={size === selection.size ? "selected" : ""} onClick={() => setSelection({ ...selection,size,quantity:1 })}>{size}</button>)}</div></div>
+          <div className="catalog-option"><h3>Tamanho <span>{selection.size}</span></h3><div className="catalog-option-chips">{sizes.map((size) => { const variant = modelVariants.find((item) => item.color === selection.color && item.size === size); const unavailable = !variant || variant.stock <= 0; return <button key={size} className={`${size === selection.size ? "selected " : ""}${unavailable ? "unavailable" : ""}`} disabled={unavailable} aria-label={`${size}${unavailable ? " · esgotado" : ""}`} onClick={() => setSelection({ ...selection,size,quantity:1 })}>{size}{unavailable && <small>Esgotado</small>}</button>; })}</div></div>
           <p className="fine">{selectedVariant?.stock ?? 0} {selectedVariant?.stock === 1 ? "unidade disponível" : "unidades disponíveis"} nesta opção</p>
-          <div className="catalog-detail-buy"><div className="catalog-qty"><button aria-label="Diminuir quantidade" disabled={selection.quantity <= 1} onClick={() => setSelection({ ...selection,quantity:selection.quantity-1 })}><Minus size={18} /></button><span>{selection.quantity}</span><button aria-label="Aumentar quantidade" disabled={selection.quantity >= (selectedVariant?.stock ?? 0)} onClick={() => setSelection({ ...selection,quantity:selection.quantity+1 })}><Plus size={18} /></button></div><button className="primary" onClick={add} disabled={!selectedVariant}>Adicionar · {money(selectedProduct.price * selection.quantity)}</button></div>
+          <div className="catalog-detail-buy"><div className="catalog-qty"><button aria-label="Diminuir quantidade" disabled={selection.quantity <= 1} onClick={() => setSelection({ ...selection,quantity:selection.quantity-1 })}><Minus size={18} /></button><span>{selection.quantity}</span><button aria-label="Aumentar quantidade" disabled={selection.quantity >= (selectedVariant?.stock ?? 0)} onClick={() => setSelection({ ...selection,quantity:selection.quantity+1 })}><Plus size={18} /></button></div><button className="primary" onClick={add} disabled={!selectedVariant || selectedVariant.stock <= 0}>Adicionar · {money(selectedProduct.price * selection.quantity)}</button></div>
         </div>
       </section>
     </div>}
