@@ -65,7 +65,7 @@ export function CatalogStatusSettings() {
       <h2>Prévia da manutenção</h2>
       <p className="fine">Prévia das alterações atuais; salve para publicar as mudanças.</p>
       <section className="catalog-maintenance-preview" aria-label="Prévia da página de manutenção">
-        <span className="catalog-maintenance-brand"><b>E</b><strong>EXCLUSIV<small>STREETWEAR</small></strong></span>
+        <span className="catalog-maintenance-brand"><b aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M28 25h46v12H42v8h26v11H42v8h32v12H28z" /></svg></b><strong>EXCLUSIV<small>STREETWEAR</small></strong></span>
         <span className="catalog-maintenance-icon" aria-hidden="true">✦</span>
         <h3>{config.title || defaults.title}</h3>
         <p>{config.message || defaults.message}</p>

@@ -24,7 +24,7 @@ export function CatalogMaintenance({ settings }: { settings: MaintenanceView }) 
   const contact = settings.showWhatsApp && settings.whatsapp
     ? `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(settings.whatsappMessage)}` : "";
   return <main className="catalog-maintenance-page">
-    <Link className="catalog-maintenance-brand" href="/" aria-label="EXCLUSIV Streetwear"><b>E</b><strong>EXCLUSIV<small>STREETWEAR</small></strong></Link>
+    <Link className="catalog-maintenance-brand" href="/" aria-label="EXCLUSIV Streetwear"><b aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M28 25h46v12H42v8h26v11H42v8h32v12H28z" /></svg></b><strong>EXCLUSIV<small>STREETWEAR</small></strong></Link>
     <section className="catalog-maintenance-card">
       <span className="catalog-maintenance-icon" aria-hidden="true"><Sparkles size={30} /></span>
       <p className="catalog-maintenance-kicker">EM BREVE, UMA NOVA COLEÇÃO</p>
