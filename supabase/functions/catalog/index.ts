@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { imagesAvailableInStock } from "../_shared/catalog-availability.ts";
+import { parseCatalogPublication } from "../_shared/catalog-publication.ts";
 
 const site = "https://exclusiv-codigo.vercel.app";
 const origins = new Set([site, "https://exclusiv-catalogo.vercel.app", "http://localhost:3000"]);
@@ -29,6 +30,24 @@ Deno.serve(async (request: Request) => {
   const { data: shop, error: shopError } = await admin.from("organizations")
     .select("id,name").eq("public_slug", "exclusiv").maybeSingle();
   if (shopError || !shop) return reply(503, { error: "Loja indisponível." });
+  const { data: publicationRows, error: publicationError } = await admin.from("app_settings")
+    .select("key,value").eq("organization_id", shop.id).in("key", ["catalog_publication", "whatsapp"]);
+  if (publicationError) return reply(503, { error: "Não foi possível verificar o status do catálogo." });
+  const settings = new Map((publicationRows ?? []).map((row) => [row.key, row.value]));
+  const publication = parseCatalogPublication(settings.get("catalog_publication"));
+  const whatsapp = (settings.get("whatsapp") ?? "").replace(/[^0-9]/g, "");
+  const maintenance = {
+    maintenance: !publication.active,
+    title: publication.title,
+    message: publication.message,
+    buttonText: publication.buttonText,
+    showWhatsApp: publication.showWhatsApp && whatsapp.length >= 10 && whatsapp.length <= 15,
+    whatsapp: whatsapp.length >= 10 && whatsapp.length <= 15 ? whatsapp : "",
+    whatsappMessage: "Olá! Vi que o catálogo da Exclusiv está em manutenção e gostaria de saber mais sobre os produtos disponíveis.",
+  };
+  const view = new URL(request.url).searchParams.get("view");
+  if (view === "maintenance") return reply(200, maintenance);
+  if (!publication.active) return reply(423, maintenance);
   const promotions = async () => {
     const { data, error } = await admin.from("app_settings").select("value").eq("organization_id", shop.id).eq("key", "promotions").maybeSingle();
     if (error) throw error;
@@ -54,7 +73,7 @@ Deno.serve(async (request: Request) => {
   let promotionData: Awaited<ReturnType<typeof promotions>>;
   try { promotionData = await promotions(); }
   catch { return reply(503, { error: "Promoções temporariamente indisponíveis." }); }
-  if (new URL(request.url).searchParams.get("view") === "promotions") return reply(200, promotionData);
+  if (view === "promotions") return reply(200, promotionData);
   const { data: products, error: productError } = await admin.from("products")
     .select("id,name,category,subcategory,style,collection,price")
     .eq("organization_id", shop.id).eq("active", true).eq("catalog_visible", true)

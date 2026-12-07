@@ -38,6 +38,21 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const promotion = calculatePromotions(catalog.promotions ?? [], cart.map((line) => ({ productId: line.product.id, category: line.product.category, subcategory: line.product.subcategory ?? "", unitPrice: line.product.price, quantity: line.quantity })), "catalog");
   const total = subtotal - promotion.discount;
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
+  useEffect(() => {
+    let checking = false;
+    const refreshStatus = async () => {
+      if (checking || !navigator.onLine) return;
+      checking = true;
+      try {
+        const response = await fetch("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=maintenance", { cache: "no-store" });
+        if (response.ok && (await response.json()).maintenance) window.location.reload();
+      } catch { /* Checkout independently enforces the latest status. */ }
+      finally { checking = false; }
+    };
+    const timer = window.setInterval(() => void refreshStatus(), 15000);
+    document.addEventListener("visibilitychange", refreshStatus);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshStatus); };
+  }, []);
   useEffect(() => { orderKey.current = null; }, [cart, name, payment, delivery]);
   const selectedProduct = catalog.products.find((product) => product.id === selection?.productId);
   const productVariants = selectedProduct?.variants.filter((variant) => variant.stock > 0) ?? [];

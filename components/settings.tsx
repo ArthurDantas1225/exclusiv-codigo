@@ -7,6 +7,7 @@ import { useStore } from "./provider";
 import { supabase } from "@/lib/supabase";
 import { dateTime } from "@/lib/format";
 import { PromotionSettings } from "./promotion-settings";
+import { CatalogStatusSettings } from "./catalog-status-settings";
 export function Settings({ initialTab = "Loja" }: { initialTab?: string }) {
   const { data, run, busy, profile, load } = useStore();
   const [tab, setTab] = useState(initialTab);
@@ -39,6 +40,7 @@ export function Settings({ initialTab = "Loja" }: { initialTab?: string }) {
   }
   const value = (key: string) =>
     data.app_settings.find((s) => s.key === key)?.value ?? "";
+  const tabs = ["Loja", "Tamanhos", "Promoções", ...(profile?.role === "admin" ? ["Status do Catálogo"] : []), "Usuários", "Atividade", "Instalar"];
   return (
     <>
       <div className="page-heading">
@@ -48,7 +50,7 @@ export function Settings({ initialTab = "Loja" }: { initialTab?: string }) {
         </div>
       </div>
       <div className="chips">
-        {["Loja", "Tamanhos", "Promoções", "Usuários", "Atividade", "Instalar"].map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             className={tab === t ? "selected" : ""}
@@ -124,6 +126,7 @@ export function Settings({ initialTab = "Loja" }: { initialTab?: string }) {
         </Card>
       )}
       {tab === "Promoções" && <PromotionSettings />}
+      {tab === "Status do Catálogo" && profile?.role === "admin" && <CatalogStatusSettings />}
       {tab === "Usuários" && (
         <Card>
           <h2>Equipe e acesso</h2>

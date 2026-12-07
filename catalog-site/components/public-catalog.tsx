@@ -51,6 +51,21 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const promotion = calculate(catalog.promotions ?? [], cart.map((line) => ({ productId: line.product.id, category: line.product.category, subcategory: line.product.subcategory, unitPrice: line.product.price, quantity: line.quantity })));
   const total = subtotal - promotion.discount;
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
+  useEffect(() => {
+    let checking = false;
+    const refreshStatus = async () => {
+      if (checking || !navigator.onLine) return;
+      checking = true;
+      try {
+        const response = await fetch("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=maintenance", { cache: "no-store" });
+        if (response.ok && (await response.json()).maintenance) window.location.reload();
+      } catch { /* Checkout independently enforces the latest status. */ }
+      finally { checking = false; }
+    };
+    const timer = window.setInterval(() => void refreshStatus(), 15000);
+    document.addEventListener("visibilitychange", refreshStatus);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshStatus); };
+  }, []);
   const selectedProduct = catalog.products.find((product) => product.id === selection?.productId);
   const productVariants = selectedProduct?.variants ?? [];
   const availableVariants = productVariants.filter((variant) => variant.stock > 0);
@@ -76,6 +91,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
     const haystack = searchable([product.name,product.category,product.subcategory ?? "",product.collection,...product.variants.flatMap((variant) => [variant.model,variant.color,variant.size])].join(" "));
     return haystack.includes(searchable(query));
   }).sort((a,b) => sort === "menor-preco" ? a.price-b.price : sort === "maior-preco" ? b.price-a.price : sort === "nome" ? a.name.localeCompare(b.name,"pt-BR") : 0);
+  const priorityProducts = new Set(visibleProducts.slice(0, 2));
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 2000);
@@ -214,8 +230,8 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
       <section className="catalog-grid" aria-label="Produtos disponíveis">
         {!catalog.products.length && <div className="catalog-empty"><ShoppingBag size={28} /><h2>Sem peças disponíveis</h2><p>As peças voltarão ao catálogo quando houver estoque.</p></div>}
         {!!catalog.products.length && !visibleProducts.length && <div className="catalog-empty">{category === "Promoções" ? <Tag size={28} /> : <Search size={28} />}<h2>{category === "Promoções" ? "Nenhuma peça em promoção" : "Nenhuma peça encontrada"}</h2><p>{category === "Promoções" ? "As peças participantes das promoções ativas aparecerão aqui." : "Experimente outro termo ou limpe os filtros."}</p><button className="ghost" onClick={() => { setQuery(""); setCategory("Todos"); setSubcategory(""); setSizeFilter(""); setColorFilter(""); }}>Ver todo o catálogo</button></div>}
-        {visibleProducts.map((product, index) => (
-          <CatalogProductCard key={product.id} product={product} promoted={promotedIds.has(product.id)} priority={index < 2} disabled={draftLocked} onOpen={() => open(product)} />
+        {visibleProducts.map((product) => (
+          <CatalogProductCard key={product.id} product={product} promoted={promotedIds.has(product.id)} priority={priorityProducts.has(product)} disabled={draftLocked} onOpen={() => open(product)} />
         ))}
       </section>
       <aside className="catalog-cart" id="pedido">

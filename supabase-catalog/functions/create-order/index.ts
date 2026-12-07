@@ -72,6 +72,11 @@ Deno.serve(async (request: Request) => {
   const orderSelect = "id,code,subtotal,promotion_discount,promotion_version,promotion_summary,total,status,payment_status,pix_snapshot,customer_name,payment,delivery,catalog_order_items(product_name,model,color,size,quantity,unit_price)";
   const { data: prior } = await admin.from("catalog_orders").select(orderSelect).eq("idempotency_key", input.idempotencyKey!).maybeSingle();
   if (prior) return reply(200, receipt(prior as unknown as ReceiptOrder), cors);
+  const publicationResponse = await fetch("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=maintenance", { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!publicationResponse?.ok) return reply(503, { error: "Não foi possível verificar o catálogo. Tente novamente em instantes." }, cors);
+  const publication = await publicationResponse.json().catch(() => null) as { maintenance?: boolean } | null;
+  if (!publication) return reply(503, { error: "Não foi possível verificar o catálogo. Tente novamente em instantes." }, cors);
+  if (publication.maintenance) return reply(423, { error: "O catálogo está temporariamente em manutenção. Nenhum pedido novo foi registrado." }, cors);
   const fingerprint = await sha256(request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown");
   const since = new Date(Date.now() - 10 * 60_000).toISOString();
   const { count } = await admin.from("catalog_order_attempts").select("id", { count: "exact", head: true }).eq("fingerprint_hash", fingerprint).gte("created_at", since);
@@ -96,6 +101,11 @@ Deno.serve(async (request: Request) => {
   }); } catch { return reply(409, { error: "Uma das peças ficou indisponível. Revise o pedido." }, cors); }
   const promotion = calculate(promoConfig.campaigns ?? [], promoLines);
   promotion.version = promoConfig.version!;
+  const finalPublicationResponse = await fetch("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=maintenance", { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!finalPublicationResponse?.ok) return reply(503, { error: "Não foi possível verificar o catálogo. Tente novamente em instantes." }, cors);
+  const finalPublication = await finalPublicationResponse.json().catch(() => null) as { maintenance?: boolean } | null;
+  if (!finalPublication) return reply(503, { error: "Não foi possível verificar o catálogo. Tente novamente em instantes." }, cors);
+  if (finalPublication.maintenance) return reply(423, { error: "O catálogo está temporariamente em manutenção. Nenhum pedido novo foi registrado." }, cors);
   const { data: created, error: createError } = await admin.rpc("create_catalog_order", { p: { ...input, promotion: { version: promotion.version, subtotal: promotion.subtotal, discount: promotion.discount, campaignIds: promotion.campaignIds, applied: promotion.applied } } });
   if (createError) {
     const stock = createError.message.includes("insufficient_stock") || createError.message.includes("variant_unavailable");
