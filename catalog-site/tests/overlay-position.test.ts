@@ -9,3 +9,14 @@ test("catalog uses the normal background and preserves fixed product overlays", 
   assert.match(css, /\.catalog-detail-overlay\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.catalog-lightbox-overlay\s*\{[^}]*position:\s*fixed/);
 });
+
+test("catalog photo changes crossfade over the previous photo", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../components/catalog-product-card.tsx", import.meta.url), "utf8");
+  assert.match(card, /is-entering/);
+  assert.match(card, /is-previous/);
+  assert.match(css, /\.catalog-carousel-image\.is-previous\s*\{[^}]*opacity:\s*1/);
+  assert.match(css, /\.catalog-carousel-image\.is-entering\s*\{[^}]*animation:\s*catalog-photo-fade-in/);
+  assert.match(css, /@keyframes\s+catalog-photo-fade-in/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});
