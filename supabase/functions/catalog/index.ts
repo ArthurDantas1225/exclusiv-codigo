@@ -73,11 +73,21 @@ Deno.serve(async (request: Request) => {
   let promotionData: Awaited<ReturnType<typeof promotions>>;
   try { promotionData = await promotions(); }
   catch { return reply(503, { error: "Promoções temporariamente indisponíveis." }); }
-  if (view === "promotions") return reply(200, { ...promotionData, maintenance: false });
+  if (view === "promotions") {
+    let productDates: Record<string, string> | undefined;
+    if (new URL(request.url).searchParams.get("include_dates") === "true") {
+      const { data: datedProducts, error: dateError } = await admin.from("products")
+        .select("id,created_at").eq("organization_id", shop.id).eq("active", true).eq("catalog_visible", true)
+        .order("created_at", { ascending: false }).order("id", { ascending: true }).limit(1000);
+      if (dateError) return reply(503, { error: "Não foi possível ordenar as peças do catálogo." });
+      productDates = Object.fromEntries((datedProducts ?? []).map((product) => [product.id, product.created_at]));
+    }
+    return reply(200, { ...promotionData, maintenance: false, ...(productDates ? { productDates } : {}) });
+  }
   const { data: products, error: productError } = await admin.from("products")
-    .select("id,name,category,subcategory,style,collection,price")
+    .select("id,name,category,subcategory,style,collection,price,created_at")
     .eq("organization_id", shop.id).eq("active", true).eq("catalog_visible", true)
-    .order("created_at", { ascending: false }).limit(100);
+    .order("created_at", { ascending: false }).order("id", { ascending: true }).limit(100);
   if (productError) return reply(503, { error: "Catálogo indisponível." });
   if (!products?.length) return reply(200, { shop: shop.name, products: [] });
   const ids = products.map((p) => p.id);
@@ -121,6 +131,7 @@ Deno.serve(async (request: Request) => {
       style: p.style ?? "",
       collection: p.collection,
       price: p.price,
+      publishedAt: p.created_at,
       image: media.get(p.id)?.[0]?.url ?? null,
       images: media.get(p.id) ?? [],
       variants: availableVariants.filter((v) => v.product_id === p.id),

@@ -82,12 +82,12 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
   process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = "public-key";
   const fallback: CatalogData = {
     shop: "EXCLUSIV",
-    products: [{ id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, image: "https://erp.test/photo.webp", images: [{ id: "i1", url: "https://erp.test/photo.webp", color: "Preta", view: "front", is_primary: true }, { id: "i2", url: "https://erp.test/off-white.webp", color: "Off White", view: "front", is_primary: false }], variants: [{ id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }, { id: "v2", product_id: "p1", size: "M", color: "Off White", model: "Padrão", stock: 0 }] }],
+    products: [{ id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, publishedAt: "2026-12-06T15:00:00Z", image: "https://erp.test/photo.webp", images: [{ id: "i1", url: "https://erp.test/photo.webp", color: "Preta", view: "front", is_primary: true }, { id: "i2", url: "https://erp.test/off-white.webp", color: "Off White", view: "front", is_primary: false }], variants: [{ id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }, { id: "v2", product_id: "p1", size: "M", color: "Off White", model: "Padrão", stock: 0 }] }],
   };
   const campaigns = [{ id:"campaign-current", name:"Promoção real", active:true, channels:["catalog"], productIds:[], categories:[], priority:0, type:"fixed", minQuantity:2, discountCents:100 }];
   const fetcher = async (input: string | URL | Request) => {
     const url = String(input);
-    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 2, campaigns, maintenance: false });
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 2, campaigns, maintenance: false, productDates: { p1: "2026-12-06T15:00:00Z" } });
     if (url.endsWith("functions/v1/catalog")) return Response.json({ ...fallback, version:2, campaigns, maintenance: false });
     if (url.includes("catalog_settings")) return Response.json([]);
     if (url.includes("catalog_products")) return Response.json([{ source_id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, published: true }]);
@@ -101,11 +101,36 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
     assert.deepEqual(catalog.products[0].variants.map((variant) => variant.color), ["Preta"]);
     assert.equal(catalog.promotionVersion, 2);
     assert.deepEqual(catalog.promotions, campaigns);
+    assert.equal(catalog.products[0].publishedAt, "2026-12-06T15:00:00Z");
     // Older ERP snapshots may omit promotion fields entirely.
     const legacy = await loadCatalog((async (input) => String(input).endsWith("functions/v1/catalog")
       ? Response.json({ ...fallback, maintenance: false }) : fetcher(input)) as typeof fetch);
     assert.equal(legacy.promotionVersion, 2);
     assert.deepEqual(legacy.promotions, campaigns);
+  } finally {
+    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = previousKey;
+  }
+});
+
+test("catalog products inherit the ERP inclusion date without depending on local edit time", async () => {
+  const previousUrl = process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
+  const previousKey = process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY;
+  process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = "https://catalog.test";
+  process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = "public-key";
+  const fetcher = async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 3, campaigns: [], maintenance: false, productDates: { p1: "2026-12-06T15:00:00Z" } });
+    if (url.includes("catalog_products")) return Response.json([{ source_id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, published: true }]);
+    if (url.includes("catalog_variants")) return Response.json([{ source_id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }]);
+    if (url.includes("catalog_images")) return Response.json([{ source_id: "i1", product_id: "p1", url: "https://catalog.test/photo.webp", color: "Preta", view: "front", is_primary: true, position: 0 }]);
+    return Response.json([{ shop_name: "EXCLUSIV", whatsapp: "5584996008220", instagram: "@exclusiv_streetwear", headline: "Escolha suas peças exclusivas" }]);
+  };
+  try {
+    const catalog = await loadCatalog(fetcher as typeof fetch);
+    assert.equal(catalog.products[0].publishedAt, "2026-12-06T15:00:00Z");
   } finally {
     if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = previousUrl;

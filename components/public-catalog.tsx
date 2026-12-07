@@ -7,9 +7,10 @@ import { galleryForColor, sortedColors, type CatalogImage } from "@/lib/catalog-
 import { catalogCategories, categoryForProduct, categoryNames, searchable, type CatalogCategory } from "@/lib/catalog-taxonomy";
 import { calculatePromotions, type PromotionCampaign } from "@/lib/promotions";
 import { submitPublicCatalogOrder } from "@/lib/catalog-order-client";
+import { sortCatalogProducts, type CatalogSort } from "@/lib/catalog-sort";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
-type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
+type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[]; publishedAt?: string };
 export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: PromotionCampaign[]; maintenance?: boolean };
 type CartLine = { variant: CatalogVariant; product: CatalogProduct; quantity: number };
 type Selection = { productId: string; model: string; color: string; size: string; quantity: number; imageIndex: number };
@@ -30,7 +31,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const [subcategory, setSubcategory] = useState("");
   const [sizeFilter, setSizeFilter] = useState("");
   const [colorFilter, setColorFilter] = useState("");
-  const [sort, setSort] = useState("recentes");
+  const [sort, setSort] = useState<CatalogSort>("recentes");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const orderKey = useRef<string | null>(null);
@@ -69,14 +70,14 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const subcategories = category === "Todos"
     ? [...new Set(catalog.products.map((product) => product.subcategory?.trim()).filter((value): value is string => !!value))].sort()
     : [...new Set([...catalogCategories[category],...catalog.products.filter((product) => categoryForProduct(product.category,product.name) === category).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value)])];
-  const visibleProducts = catalog.products.filter((product) => {
+  const visibleProducts = sortCatalogProducts(catalog.products.filter((product) => {
     if (category !== "Todos" && categoryForProduct(product.category,product.name) !== category) return false;
     if (subcategory && product.subcategory?.trim() !== subcategory) return false;
     if (sizeFilter && !product.variants.some((variant) => variant.size.trim() === sizeFilter && variant.stock > 0)) return false;
     if (colorFilter && !product.variants.some((variant) => variant.color.trim() === colorFilter && variant.stock > 0)) return false;
     const haystack = searchable([product.name,product.category,product.subcategory ?? "",product.collection,...product.variants.flatMap((variant) => [variant.model,variant.color,variant.size])].join(" "));
     return haystack.includes(searchable(query));
-  }).sort((a,b) => sort === "menor-preco" ? a.price-b.price : sort === "maior-preco" ? b.price-a.price : sort === "nome" ? a.name.localeCompare(b.name,"pt-BR") : 0);
+  }), sort);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 2000);
@@ -180,7 +181,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
           <label>Subcategoria<select value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="">Todas</option>{subcategories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
           <label>Tamanho<select value={sizeFilter} onChange={(event) => setSizeFilter(event.target.value)}><option value="">Todos</option>{allSizes.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
           <label>Cor<select value={colorFilter} onChange={(event) => setColorFilter(event.target.value)}><option value="">Todas</option>{allColors.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-          <label>Ordenar<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recentes">Mais recentes</option><option value="menor-preco">Menor preço</option><option value="maior-preco">Maior preço</option><option value="nome">Nome</option></select></label>
+          <label>Ordenar<select value={sort} onChange={(event) => setSort(event.target.value as CatalogSort)}><option value="recentes">Mais recentes</option><option value="menor-preco">Menor preço</option><option value="maior-preco">Maior preço</option><option value="nome">Nome</option></select></label>
         </div>
         <button className="ghost catalog-clear" onClick={() => { setQuery(""); setCategory("Todos"); setSubcategory(""); setSizeFilter(""); setColorFilter(""); setSort("recentes"); }}>Limpar filtros</button>
       </details>

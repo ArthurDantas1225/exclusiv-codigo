@@ -11,6 +11,7 @@ import { calculate, promotionProductIds } from "@/lib/promotions";
 import { matchesAvailableOptions } from "@/lib/catalog-filter";
 import { CatalogProductCard } from "./catalog-product-card";
 import { useCatalogDialog } from "./use-catalog-dialog";
+import { sortCatalogProducts, type CatalogSort } from "@/lib/catalog-sort";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 type CatalogProduct = import("@/lib/catalog-client").CatalogProduct;
@@ -37,7 +38,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const [subcategory, setSubcategory] = useState("");
   const [sizeFilter, setSizeFilter] = useState("");
   const [colorFilter, setColorFilter] = useState("");
-  const [sort, setSort] = useState("recentes");
+  const [sort, setSort] = useState<CatalogSort>("recentes");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [draftLocked, setDraftLocked] = useState(false);
@@ -83,14 +84,14 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
   const subcategories = category === "Todos" || category === "Promoções"
     ? [...new Set(catalog.products.filter((product) => category !== "Promoções" || promotedIds.has(product.id)).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value))].sort()
     : [...new Set([...catalogCategories[category],...catalog.products.filter((product) => categoryForProduct(product.category,product.name) === category).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value)])];
-  const visibleProducts = catalog.products.filter((product) => {
+  const visibleProducts = sortCatalogProducts(catalog.products.filter((product) => {
     if (category === "Promoções" && !promotedIds.has(product.id)) return false;
     if (category !== "Todos" && category !== "Promoções" && categoryForProduct(product.category,product.name) !== category) return false;
     if (subcategory && product.subcategory?.trim() !== subcategory) return false;
     if (!matchesAvailableOptions(product.variants, sizeFilter, colorFilter)) return false;
     const haystack = searchable([product.name,product.category,product.subcategory ?? "",product.collection,...product.variants.flatMap((variant) => [variant.model,variant.color,variant.size])].join(" "));
     return haystack.includes(searchable(query));
-  }).sort((a,b) => sort === "menor-preco" ? a.price-b.price : sort === "maior-preco" ? b.price-a.price : sort === "nome" ? a.name.localeCompare(b.name,"pt-BR") : 0);
+  }), sort);
   const priorityProducts = new Set(visibleProducts.slice(0, 2));
   useEffect(() => {
     if (!notice) return;
@@ -213,7 +214,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
           <label>Subcategoria<select value={subcategory} onChange={(event) => setSubcategory(event.target.value)}><option value="">Todas</option>{subcategories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
           <label>Tamanho<select value={sizeFilter} onChange={(event) => setSizeFilter(event.target.value)}><option value="">Todos</option>{allSizes.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
           <label>Cor<select value={colorFilter} onChange={(event) => setColorFilter(event.target.value)}><option value="">Todas</option>{allColors.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-          <label>Ordenar<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recentes">Mais recentes</option><option value="menor-preco">Menor preço</option><option value="maior-preco">Maior preço</option><option value="nome">Nome</option></select></label>
+          <label>Ordenar<select value={sort} onChange={(event) => setSort(event.target.value as CatalogSort)}><option value="recentes">Mais recentes</option><option value="menor-preco">Menor preço</option><option value="maior-preco">Maior preço</option><option value="nome">Nome</option></select></label>
         </div>
         <button className="ghost catalog-clear" onClick={() => { setQuery(""); setCategory("Todos"); setSubcategory(""); setSizeFilter(""); setColorFilter(""); setSort("recentes"); }}>Limpar filtros</button>
       </details>

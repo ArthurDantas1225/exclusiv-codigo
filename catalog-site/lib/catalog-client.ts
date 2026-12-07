@@ -3,7 +3,7 @@ import { imagesForAvailableStock } from "./catalog-selection.ts";
 export type CatalogImage = { id: string; url: string; color: string; view: string; is_primary: boolean };
 export type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 export type CatalogMaintenanceStatus = { maintenance: boolean; title: string; message: string; buttonText: string; showWhatsApp: boolean; whatsapp: string; whatsappMessage: string };
-export type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
+export type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[]; publishedAt?: string };
 export type CatalogData = { shop: string; products: CatalogProduct[]; settings?: { whatsapp: string; instagram: string; headline: string }; promotionVersion?: number; promotions?: import("./promotions").Campaign[]; maintenance?: CatalogMaintenanceStatus };
 
 type Rows = {
@@ -78,7 +78,7 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
     return response.json() as Promise<T>;
   };
   try {
-    const promotionsRequest = fetcher("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=promotions", { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const promotionsRequest = fetcher("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog?view=promotions&include_dates=true", { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
     const [settings, products, variants, images, promoResponse] = await Promise.all([
       get<NonNullable<Rows["settings"]>[]>("catalog_settings?id=eq.exclusiv&select=shop_name,whatsapp,instagram,headline"),
       get<Rows["products"]>("catalog_products?published=eq.true&select=source_id,name,category,subcategory,style,collection,price,published&order=updated_at.desc", true),
@@ -86,7 +86,7 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
       get<Rows["images"]>("catalog_images?select=source_id,product_id,url,color,view,is_primary,position&order=position.asc"),
       promotionsRequest,
     ]);
-    const promotionData = await promoResponse?.json().catch(() => null) as ({ version?: number; campaigns?: import("./promotions").Campaign[]; maintenance?: boolean } & Partial<Omit<CatalogMaintenanceStatus, "maintenance">>) | null;
+    const promotionData = await promoResponse?.json().catch(() => null) as ({ version?: number; campaigns?: import("./promotions").Campaign[]; maintenance?: boolean; productDates?: Record<string, string> } & Partial<Omit<CatalogMaintenanceStatus, "maintenance">>) | null;
     if (promoResponse?.status === 423 && promotionData?.maintenance === true) {
       return { shop: "EXCLUSIV", products: [], maintenance: promotionData as CatalogMaintenanceStatus };
     }
@@ -95,9 +95,13 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
       if (fallback) return fallback;
       throw new Error("Não foi possível confirmar o status atual do catálogo.");
     }
-    const catalog = buildCatalogData({ settings: settings[0] ?? null, products, variants, images });
-    catalog.promotionVersion = promotionData.version ?? 0;
-    catalog.promotions = promotionData.campaigns ?? [];
+    const rawCatalog = buildCatalogData({ settings: settings[0] ?? null, products, variants, images });
+    const catalog: CatalogData = {
+      ...rawCatalog,
+      products: rawCatalog.products.map((product) => ({ ...product, publishedAt: promotionData.productDates?.[product.id] ?? product.publishedAt })),
+      promotionVersion: promotionData.version ?? 0,
+      promotions: promotionData.campaigns ?? [],
+    };
     if (!products.length) return catalog;
     if (catalog.products.some((product) => product.images.length)) {
       if (promoResponse?.ok) return catalog;
