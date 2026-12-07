@@ -101,9 +101,9 @@ export function POS() {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">PONTO DE VENDA</div>
-          <h1>Vamos fechar uma venda.</h1>
-          <p>Produto, tamanho, pagamento. Pronto.</p>
+          <div className="eyebrow">CAIXA · PONTO DE VENDA</div>
+          <h1>Nova venda</h1>
+          <p>Escolha os produtos e confira a sacola.</p>
         </div>
         <span className="badge gray">
           {cart.reduce((a, l) => a + l.quantity, 0)} peças
@@ -116,7 +116,7 @@ export function POS() {
       )}
       <div className="split">
         <div>
-          <div className="toolbar">
+          <div className="toolbar pos-toolbar">
             <input
               aria-label="Buscar produto para venda"
               placeholder="Busque produto, SKU ou leia um código…"
@@ -157,7 +157,8 @@ export function POS() {
             />
             {selectedProduct && <Link className="button" href="/app/vender">Todos os produtos</Link>}
           </div>
-          <div className="product-grid">
+          <div className="pos-catalog-heading"><h2>Produtos</h2><span>{visibleProducts.length} disponíveis</span></div>
+          <div className="product-grid pos-product-grid">
             {visibleProducts
               .map((p) => {
                 const variants = data.product_variants.filter((v) => v.product_id === p.id);
@@ -177,20 +178,23 @@ export function POS() {
                     <div className="pos-product-summary">
                       <div className="product-meta">{p.category}{p.subcategory ? ` · ${p.subcategory}` : ""}</div>
                       <h3>{p.name}</h3>
-                      <p>{colors} {colors === 1 ? "cor" : "cores"} · {sizes} {sizes === 1 ? "tamanho" : "tamanhos"} · {units} {units === 1 ? "peça" : "peças"}</p>
+                      <p>{colors} {colors === 1 ? "cor" : "cores"} · {sizes} {sizes === 1 ? "tamanho" : "tamanhos"} · {units} em estoque</p>
                     </div>
                   </div>
+                  <div className="pos-product-sale-price"><small>Preço de venda</small><strong>{money(p.price)}</strong></div>
                   <div className="pos-product-metrics">
-                    <div><small>Preço de venda</small><strong>{money(p.price)}</strong></div>
                     <div><small>Custo médio</small><strong>{money(averageCost)}</strong></div>
+                    <div><small>Lucro bruto</small><strong>{money(p.price - averageCost)}</strong></div>
                   </div>
-                  <p className="pos-product-margin">Margem bruta média: <strong>{money(p.price - averageCost)}{p.price > 0 ? ` · ${Math.round((p.price - averageCost) / p.price * 100)}%` : ""}</strong><br />Salário estimado (50%): <strong>{money(estimatedProductSalary)}</strong></p>
-                  <div className="sizes pos-sizes">
-                    {!variants.length &&
+                  <p className="pos-product-margin">Margem bruta: <strong>{p.price > 0 ? `${Math.round((p.price - averageCost) / p.price * 100)}%` : "—"}</strong><br />Salário estimado (50%): <strong>{money(estimatedProductSalary)}</strong></p>
+                  {!variants.length &&
                       <Link className="button ghost" href={`/app/produtos/${p.id}`}>
                         Complete tamanho, cor e estoque para vender
                       </Link>}
-                    {available.map((v) => {
+                  {!!available.length && <details className="pos-variant-picker">
+                    <summary>Adicionar à sacola <span>{available.length} opções</span></summary>
+                    <div className="sizes pos-sizes">
+                      {available.map((v) => {
                         const line = cart.find((l) => l.variant_id === v.id);
                         return (
                           <button
@@ -216,14 +220,13 @@ export function POS() {
                             }
                           >
                             <span>{v.model ? `${v.model} · ` : ""}{v.color} / {v.size}</span>
-                            <small>{v.stock - (line?.quantity ?? 0)} un. · custo {money(v.cost)}</small>
+                            <small>{v.stock - (line?.quantity ?? 0)} disponíveis · custo {money(v.cost)}</small>
                           </button>
-                        );
-                      })}
-                    {!!variants.length && !available.length && (
-                      <p className="fine">Sem variações disponíveis em estoque.</p>
-                    )}
-                  </div>
+                      );
+                    })}
+                    </div>
+                  </details>}
+                  {!!variants.length && !available.length && <p className="fine">Sem variações disponíveis em estoque.</p>}
                 </Card>;
               })}
           </div>
@@ -245,7 +248,7 @@ export function POS() {
             {!cart.length && (
               <Empty
                 title="Sua sacola está vazia"
-                text="Toque no tamanho de uma peça para adicionar."
+                text="Busque uma peça, escolha a variação e adicione à sacola."
               />
             )}
             {cart.map((l) => {
