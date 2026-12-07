@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "./provider";
 import { Card } from "./ui";
+import { normalizeCatalogWhatsApp } from "@/supabase/functions/_shared/catalog-publication";
 
 type Publication = { active: boolean; title: string; message: string; buttonText: string; showWhatsApp: boolean };
 const defaults: Publication = {
@@ -23,9 +24,9 @@ export function CatalogStatusSettings() {
   const stored = data.app_settings.find((item) => item.key === "catalog_publication")?.value ?? "";
   const [config, setConfig] = useState(() => parse(stored));
   const [message, setMessage] = useState("");
-  const phone = data.app_settings.find((item) => item.key === "whatsapp")?.value?.replace(/[^0-9]/g, "") ?? "";
+  const phone = normalizeCatalogWhatsApp(data.app_settings.find((item) => item.key === "whatsapp")?.value);
   useEffect(() => { setConfig(parse(stored)); }, [stored]);
-  const previewUrl = useMemo(() => phone.length >= 10 ? `https://wa.me/${phone}?text=${encodeURIComponent("Olá! Vi que o catálogo da Exclusiv está em manutenção e gostaria de saber mais sobre os produtos disponíveis.")}` : "", [phone]);
+  const previewUrl = useMemo(() => phone ? `https://wa.me/${phone}?text=${encodeURIComponent("Olá! Vi que o catálogo da Exclusiv está em manutenção e gostaria de saber mais sobre os produtos disponíveis.")}` : "", [phone]);
   async function save(next = config) {
     const result = await run("setting", { key: "catalog_publication", value: JSON.stringify(next) });
     if (result) setMessage("Status do catálogo atualizado.");

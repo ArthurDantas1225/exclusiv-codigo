@@ -14,6 +14,13 @@ export const defaultCatalogPublication: CatalogPublication = {
   showWhatsApp: true,
 };
 
+export function normalizeCatalogWhatsApp(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const digits = value.replace(/[^0-9]/g, "");
+  const international = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  return international.length >= 12 && international.length <= 15 ? international : "";
+}
+
 export function parseCatalogPublication(value: unknown): CatalogPublication {
   if (typeof value !== "string") return defaultCatalogPublication;
   try {

@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { imagesAvailableInStock } from "../_shared/catalog-availability.ts";
-import { parseCatalogPublication } from "../_shared/catalog-publication.ts";
+import { normalizeCatalogWhatsApp, parseCatalogPublication } from "../_shared/catalog-publication.ts";
 
 const site = "https://exclusiv-codigo.vercel.app";
 const origins = new Set([site, "https://exclusiv-catalogo.vercel.app", "http://localhost:3000"]);
@@ -35,14 +35,14 @@ Deno.serve(async (request: Request) => {
   if (publicationError) return reply(503, { error: "Não foi possível verificar o status do catálogo." });
   const settings = new Map((publicationRows ?? []).map((row) => [row.key, row.value]));
   const publication = parseCatalogPublication(settings.get("catalog_publication"));
-  const whatsapp = (settings.get("whatsapp") ?? "").replace(/[^0-9]/g, "");
+  const whatsapp = normalizeCatalogWhatsApp(settings.get("whatsapp"));
   const maintenance = {
     maintenance: !publication.active,
     title: publication.title,
     message: publication.message,
     buttonText: publication.buttonText,
-    showWhatsApp: publication.showWhatsApp && whatsapp.length >= 10 && whatsapp.length <= 15,
-    whatsapp: whatsapp.length >= 10 && whatsapp.length <= 15 ? whatsapp : "",
+    showWhatsApp: publication.showWhatsApp && !!whatsapp,
+    whatsapp,
     whatsappMessage: "Olá! Vi que o catálogo da Exclusiv está em manutenção e gostaria de saber mais sobre os produtos disponíveis.",
   };
   const view = new URL(request.url).searchParams.get("view");
