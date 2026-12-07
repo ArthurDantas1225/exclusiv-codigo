@@ -73,7 +73,7 @@ Deno.serve(async (request: Request) => {
   let promotionData: Awaited<ReturnType<typeof promotions>>;
   try { promotionData = await promotions(); }
   catch { return reply(503, { error: "Promoções temporariamente indisponíveis." }); }
-  if (view === "promotions") return reply(200, promotionData);
+  if (view === "promotions") return reply(200, { ...promotionData, maintenance: false });
   const { data: products, error: productError } = await admin.from("products")
     .select("id,name,category,subcategory,style,collection,price")
     .eq("organization_id", shop.id).eq("active", true).eq("catalog_visible", true)
@@ -111,6 +111,7 @@ Deno.serve(async (request: Request) => {
   }
   return reply(200, {
     shop: shop.name,
+    maintenance: false,
     ...promotionData,
     products: products.filter((product) => availableProductIds.has(product.id)).map((p) => ({
       id: p.id,

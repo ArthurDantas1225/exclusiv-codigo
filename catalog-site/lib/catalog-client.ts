@@ -2,8 +2,9 @@ import { imagesForAvailableStock } from "./catalog-selection.ts";
 
 export type CatalogImage = { id: string; url: string; color: string; view: string; is_primary: boolean };
 export type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
+export type CatalogMaintenanceStatus = { maintenance: boolean; title: string; message: string; buttonText: string; showWhatsApp: boolean; whatsapp: string; whatsappMessage: string };
 export type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
-export type CatalogData = { shop: string; products: CatalogProduct[]; settings?: { whatsapp: string; instagram: string; headline: string }; promotionVersion?: number; promotions?: import("./promotions").Campaign[] };
+export type CatalogData = { shop: string; products: CatalogProduct[]; settings?: { whatsapp: string; instagram: string; headline: string }; promotionVersion?: number; promotions?: import("./promotions").Campaign[]; maintenance?: CatalogMaintenanceStatus };
 
 type Rows = {
   settings: { shop_name: string; whatsapp: string; instagram: string; headline: string } | null;
@@ -39,11 +40,14 @@ async function loadErpFallback(fetcher: typeof fetch): Promise<CatalogData | nul
     const response = await fetcher("https://rznnojrtgolekdkcvxnv.supabase.co/functions/v1/catalog", {
       cache: "no-store", signal: AbortSignal.timeout(8000),
     });
+    const fallback = await response.json() as Omit<CatalogData, "maintenance"> & { maintenance?: boolean } & Partial<Omit<CatalogMaintenanceStatus, "maintenance">> & { version?: number; campaigns?: import("./promotions").Campaign[] };
+    if (response.status === 423 && fallback.maintenance === true) return { shop: fallback.shop ?? "EXCLUSIV", products: [], maintenance: fallback as CatalogMaintenanceStatus };
     if (!response.ok) return null;
-    const fallback = await response.json() as CatalogData & { version?: number; campaigns?: import("./promotions").Campaign[] };
+    if (fallback.maintenance !== false) return null;
     if (!Array.isArray(fallback.products)) return null;
     return {
-      ...fallback,
+      shop: fallback.shop,
+      settings: fallback.settings,
       products: fallback.products.flatMap((product) => {
         const variants = product.variants.filter((variant) => variant.stock > 0);
         if (!variants.length) return [];
@@ -82,7 +86,15 @@ export async function loadCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
       get<Rows["images"]>("catalog_images?select=source_id,product_id,url,color,view,is_primary,position&order=position.asc"),
       promotionsRequest,
     ]);
-    const promotionData = promoResponse?.ok ? await promoResponse.json().catch(() => ({})) as { version?: number; campaigns?: import("./promotions").Campaign[] } : {};
+    const promotionData = await promoResponse?.json().catch(() => null) as ({ version?: number; campaigns?: import("./promotions").Campaign[]; maintenance?: boolean } & Partial<Omit<CatalogMaintenanceStatus, "maintenance">>) | null;
+    if (promoResponse?.status === 423 && promotionData?.maintenance === true) {
+      return { shop: "EXCLUSIV", products: [], maintenance: promotionData as CatalogMaintenanceStatus };
+    }
+    if (!promoResponse?.ok || !promotionData || promotionData.maintenance !== false) {
+      const fallback = await loadErpFallback(fetcher);
+      if (fallback) return fallback;
+      throw new Error("Não foi possível confirmar o status atual do catálogo.");
+    }
     const catalog = buildCatalogData({ settings: settings[0] ?? null, products, variants, images });
     catalog.promotionVersion = promotionData.version ?? 0;
     catalog.promotions = promotionData.campaigns ?? [];

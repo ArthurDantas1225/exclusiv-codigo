@@ -10,7 +10,7 @@ import { submitPublicCatalogOrder } from "@/lib/catalog-order-client";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[] };
-export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: PromotionCampaign[] };
+export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: PromotionCampaign[]; maintenance?: boolean };
 type CartLine = { variant: CatalogVariant; product: CatalogProduct; quantity: number };
 type Selection = { productId: string; model: string; color: string; size: string; quantity: number; imageIndex: number };
 const viewLabels: Record<string,string> = { front:"Frente", back:"Costas", detail:"Detalhe", other:"Foto" };

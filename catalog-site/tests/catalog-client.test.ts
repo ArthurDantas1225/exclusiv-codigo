@@ -87,8 +87,8 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
   const campaigns = [{ id:"campaign-current", name:"Promoção real", active:true, channels:["catalog"], productIds:[], categories:[], priority:0, type:"fixed", minQuantity:2, discountCents:100 }];
   const fetcher = async (input: string | URL | Request) => {
     const url = String(input);
-    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 2, campaigns });
-    if (url.endsWith("functions/v1/catalog")) return Response.json({ ...fallback, version:2, campaigns });
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 2, campaigns, maintenance: false });
+    if (url.endsWith("functions/v1/catalog")) return Response.json({ ...fallback, version:2, campaigns, maintenance: false });
     if (url.includes("catalog_settings")) return Response.json([]);
     if (url.includes("catalog_products")) return Response.json([{ source_id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, published: true }]);
     return Response.json([]);
@@ -103,7 +103,7 @@ test("ERP photo fallback preserves the promotion version and campaigns used by c
     assert.deepEqual(catalog.promotions, campaigns);
     // Older ERP snapshots may omit promotion fields entirely.
     const legacy = await loadCatalog((async (input) => String(input).endsWith("functions/v1/catalog")
-      ? Response.json(fallback) : fetcher(input)) as typeof fetch);
+      ? Response.json({ ...fallback, maintenance: false }) : fetcher(input)) as typeof fetch);
     assert.equal(legacy.promotionVersion, 2);
     assert.deepEqual(legacy.promotions, campaigns);
   } finally {
@@ -132,8 +132,8 @@ test("catalog read failures fall back to current ERP data instead of blanking th
   let fallbackRequests = 0;
   const fetcher = async (input: string | URL | Request) => {
     const url = String(input);
-    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 4, campaigns: [] });
-    if (url.endsWith("functions/v1/catalog")) { fallbackRequests++; return Response.json({ ...fallback, version: 4, campaigns: [] }); }
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 4, campaigns: [], maintenance: false });
+    if (url.endsWith("functions/v1/catalog")) { fallbackRequests++; return Response.json({ ...fallback, version: 4, campaigns: [], maintenance: false }); }
     return new Response("temporarily unavailable", { status: 503 });
   };
 
@@ -160,14 +160,36 @@ test("an empty catalog is not confused with a connection error or replaced by ol
   let fallbackRequests = 0;
   const fetcher = async (input: string | URL | Request) => {
     const url = String(input);
-    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 1, campaigns: [] });
-    if (url.endsWith("functions/v1/catalog")) { fallbackRequests++; return Response.json({ shop: "EXCLUSIV", products: [{ id: "old", name: "Old", category: "Camisa", price: 5000, image: null, images: [], variants: [{ id: "v", product_id: "old", size: "M", color: "Preta", model: "", stock: 1 }] }] }); }
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 1, campaigns: [], maintenance: false });
+    if (url.endsWith("functions/v1/catalog")) { fallbackRequests++; return Response.json({ maintenance: false, shop: "EXCLUSIV", products: [{ id: "old", name: "Old", category: "Camisa", price: 5000, image: null, images: [], variants: [{ id: "v", product_id: "old", size: "M", color: "Preta", model: "", stock: 1 }] }] }); }
     return Response.json([]);
   };
   try {
     const catalog = await loadCatalog(fetcher as typeof fetch);
     assert.equal(catalog.products.length, 0);
     assert.equal(fallbackRequests, 0);
+  } finally {
+    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = previousKey;
+  }
+});
+
+test("maintenance returned with promotions suppresses every catalog product before rendering", async () => {
+  const previousUrl = process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
+  const previousKey = process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY;
+  process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = "https://catalog.test";
+  process.env.NEXT_PUBLIC_CATALOG_SUPABASE_PUBLISHABLE_KEY = "public-key";
+  const settings = { maintenance: true, title: "Pausa", message: "Novidades em breve", buttonText: "Falar", showWhatsApp: false, whatsapp: "", whatsappMessage: "" };
+  const fetcher = async (input: string | URL | Request) => String(input).includes("functions/v1/catalog?view=promotions")
+    ? Response.json(settings, { status: 423 })
+    : Response.json([{ id: "should-not-render" }]);
+  try {
+    const catalog = await loadCatalog(fetcher as typeof fetch);
+    assert.deepEqual(catalog.products, []);
+    assert.equal(catalog.maintenance?.maintenance, true);
+    assert.equal(catalog.maintenance?.title, "Pausa");
   } finally {
     if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_CATALOG_SUPABASE_URL = previousUrl;
@@ -185,7 +207,7 @@ test("price and variant reads bypass shared cache while image metadata stays rev
   const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     requests.set(url, init ?? {});
-    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 1, campaigns: [] });
+    if (url.includes("functions/v1/catalog?view=promotions")) return Response.json({ version: 1, campaigns: [], maintenance: false });
     if (url.includes("catalog_settings")) return Response.json([]);
     if (url.includes("catalog_products")) return Response.json([{ source_id: "p1", name: "Camisa", category: "Camisa", subcategory: "Básica", collection: "", price: 7000, published: true }]);
     if (url.includes("catalog_variants")) return Response.json([{ source_id: "v1", product_id: "p1", size: "M", color: "Preta", model: "Padrão", stock: 1 }]);

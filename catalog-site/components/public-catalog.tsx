@@ -14,7 +14,7 @@ import { useCatalogDialog } from "./use-catalog-dialog";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 type CatalogProduct = import("@/lib/catalog-client").CatalogProduct;
-export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: import("@/lib/promotions").Campaign[] };
+export type CatalogData = { shop: string; products: CatalogProduct[]; promotionVersion?: number; promotions?: import("@/lib/promotions").Campaign[]; maintenance?: import("@/lib/catalog-client").CatalogMaintenanceStatus };
 type CartLine = { variant: CatalogVariant; product: CatalogProduct; quantity: number };
 type Selection = { productId: string; model: string; color: string; size: string; quantity: number; imageIndex: number };
 const viewLabels: Record<string,string> = { front:"Frente", back:"Costas", detail:"Detalhe", other:"Foto" };
