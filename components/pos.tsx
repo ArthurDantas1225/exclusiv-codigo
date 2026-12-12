@@ -11,7 +11,7 @@ import { money, cents } from "@/lib/format";
 import { methods, type ProductImage } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 import { coverPhoto, variantPhoto } from "@/lib/pos-photo";
-import { availableVariants, saleSchema } from "@/lib/domain";
+import { availableVariants, hasSellableStock, saleSchema } from "@/lib/domain";
 import { averageVariantCost, salaryFromRevenue } from "@/lib/profit";
 import { calculatePromotions, parsePromotions } from "@/lib/promotions";
 type Line = { variant_id: string; quantity: number; unit_price: number };
@@ -84,12 +84,14 @@ export function POS() {
     }, 0),
     estimatedSalary = salaryFromRevenue(total, cartCost),
     paid = payments.reduce((a, p) => a + p.amount, 0),
-    visibleProducts = data.products.filter((p) => p.active &&
-      (!selectedProduct || p.id === selectedProduct) &&
-      (p.name + " " + p.category + " " + p.collection + " " +
-        availableVariants(data.product_variants.filter((v) => v.product_id === p.id))
-          .map((v) => `${v.sku} ${v.barcode} ${v.color} ${v.size} ${v.model ?? ""}`).join(" "))
-        .toLowerCase().includes(search.toLowerCase())),
+    visibleProducts = data.products.filter((p) => {
+      const variants = availableVariants(data.product_variants.filter((v) => v.product_id === p.id));
+      return p.active && hasSellableStock(variants) &&
+        (!selectedProduct || p.id === selectedProduct) &&
+        (p.name + " " + p.category + " " + p.collection + " " +
+          variants.map((v) => `${v.sku} ${v.barcode} ${v.color} ${v.size} ${v.model ?? ""}`).join(" "))
+          .toLowerCase().includes(search.toLowerCase());
+    }),
     cash = payments
       .filter((p) => p.method === "Dinheiro")
       .reduce((a, p) => a + p.amount, 0);

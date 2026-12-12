@@ -8,6 +8,7 @@ import { catalogCategories, categoryForProduct, categoryNames, searchable, type 
 import { calculatePromotions, type PromotionCampaign } from "@/lib/promotions";
 import { submitPublicCatalogOrder } from "@/lib/catalog-order-client";
 import { sortCatalogProducts, type CatalogSort } from "@/lib/catalog-sort";
+import { hasSellableStock } from "@/lib/domain";
 
 type CatalogVariant = { id: string; product_id: string; size: string; color: string; model: string; stock: number };
 type CatalogProduct = { id: string; name: string; category: string; subcategory?: string; style?: string; collection: string; price: number; image: string | null; images: CatalogImage[]; variants: CatalogVariant[]; publishedAt?: string };
@@ -71,6 +72,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
     ? [...new Set(catalog.products.map((product) => product.subcategory?.trim()).filter((value): value is string => !!value))].sort()
     : [...new Set([...catalogCategories[category],...catalog.products.filter((product) => categoryForProduct(product.category,product.name) === category).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value)])];
   const visibleProducts = sortCatalogProducts(catalog.products.filter((product) => {
+    if (!hasSellableStock(product.variants)) return false;
     if (category !== "Todos" && categoryForProduct(product.category,product.name) !== category) return false;
     if (subcategory && product.subcategory?.trim() !== subcategory) return false;
     if (sizeFilter && !product.variants.some((variant) => variant.size.trim() === sizeFilter && variant.stock > 0)) return false;

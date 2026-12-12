@@ -5,6 +5,9 @@ export function availableVariants<T extends { stock: number }>(
 ) {
   return variants.filter((variant) => variant.stock > 0);
 }
+export function hasSellableStock(variants: readonly { stock: number }[]) {
+  return variants.some((variant) => variant.stock > 0);
+}
 export const saleSchema = z.object({
   request_id: z.uuid(),
   customer_id: z.uuid().nullable(),

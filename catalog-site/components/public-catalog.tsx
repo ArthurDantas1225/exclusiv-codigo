@@ -85,6 +85,7 @@ export function PublicCatalog({ catalog }: { catalog: CatalogData }) {
     ? [...new Set(catalog.products.filter((product) => category !== "Promoções" || promotedIds.has(product.id)).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value))].sort()
     : [...new Set([...catalogCategories[category],...catalog.products.filter((product) => categoryForProduct(product.category,product.name) === category).map((product) => product.subcategory?.trim()).filter((value): value is string => !!value)])];
   const visibleProducts = sortCatalogProducts(catalog.products.filter((product) => {
+    if (!matchesAvailableOptions(product.variants, "", "")) return false;
     if (category === "Promoções" && !promotedIds.has(product.id)) return false;
     if (category !== "Todos" && category !== "Promoções" && categoryForProduct(product.category,product.name) !== category) return false;
     if (subcategory && product.subcategory?.trim() !== subcategory) return false;
