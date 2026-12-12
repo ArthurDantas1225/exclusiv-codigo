@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { requestCatalogSync } from "@/lib/catalog-sync";
 import { emptyStore, type Store, type Profile } from "@/lib/types";
+import { functionErrorMessage } from "@/lib/function-error";
 import { useRouter, usePathname } from "next/navigation";
 interface Context {
   data: Store;
@@ -299,7 +300,7 @@ export function Provider({ children }: { children: ReactNode }) {
                 visible: p.visible,
               })
             : await supabase!.rpc("command", { action, p: payload });
-      if (e) throw new Error(e.message);
+      if (e) throw new Error(await functionErrorMessage(e));
       await load();
       if (catalogActions.has(action)) {
         try { await requestCatalogSync(); notify("Operação registrada e catálogo atualizado."); }
